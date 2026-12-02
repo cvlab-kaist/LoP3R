@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoP3R: Long Sequence Panoramic 3D Reconstruction</title>
+<meta property="og:title" content="LoP3R: Long Sequence Panoramic 3D Reconstruction">
+<meta property="og:type" content="website">
+<meta property="og:description" content="A training-free pipeline for long panoramic sequences: a pose graph with one node per panorama refines every timestep inside a chunk from the per-view predictions, while each panorama stays rigid.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3 27.3 9.5v13L16 29 4.7 22.5v-13z' fill='none' stroke='%23567558' stroke-width='3.2' stroke-linejoin='round'/%3E%3Ccircle cx='16' cy='16' r='3.2' fill='%23567558'/%3E%3C/svg%3E">
+<meta name="description" content="LoP3R: Long Sequence Panoramic 3D Reconstruction">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@1,600;1,700;1,800&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f7f9; --surface: #ffffff; --ink: #1b241d; --muted: #4f5f53; --line: #d9dfd6;
+  --accent: #567558; --accent-soft: #c7e1c3; --accent-ink: #3b563e; --base: #7f8a81; --base-soft: #c3ccc4; --bad: #c8553a;
+  --v0: #c7e1c3; --v1: #a3c9a0; --v2: #7fae7f; --v3: #567558; --v4: #3f5b42; --v5: #2a3e2d;
+  --display: "Open Sans", "Noto Sans", "Helvetica Neue", Arial, sans-serif; --body: "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --hl: #f0d36a; --em: var(--ink);
+  --final: #f0d36a; --final-case: var(--ink);
+  --nav: color-mix(in srgb, var(--bg) 92%, transparent); --nav-link: var(--muted);
+  --sel: var(--accent-soft); --sel-fg: var(--ink); --step: var(--accent-soft); --step-fg: var(--accent-ink);
+  --base-line: #b9c2bb; --base-line2: #8ea0b3;
+  --knob: var(--accent); --knob-fg: #fff; --knob-edge: transparent;
+  --read: 44rem; --wide: 70rem;
+}
+:root:root :is(.hero h1, .sub, h2, h3, .steps .tt, .chart-h b, .topnav .brand) { font-style: italic; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 3rem; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.0625rem/1.65 var(--body); -webkit-font-smoothing: antialiased; }
+img { max-width: 100%; }
+.page { padding: 0 16px 4rem; }
+.col { max-width: var(--read); margin-inline: auto; }
+.wide { max-width: var(--wide); margin-inline: auto; }
+a { color: var(--accent-ink); text-underline-offset: .18em; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h2 { font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+h3 { font-size: 1.1rem; font-weight: 650; line-height: 1.3; }
+p { margin: 0; text-wrap: pretty; }
+mark { color: inherit; background: linear-gradient(to top, var(--hl) 42%, transparent 42%); padding: 0 .12em; margin: 0 -.12em; border-radius: .12em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+section { padding-top: 4.2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
+[hidden] { display: none !important; }
+.head { display: grid; gap: .6rem; justify-items: center; text-align: center; max-width: var(--read); margin-inline: auto; }
+.eyebrow { font: 500 .74rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent-ink); }
+.note { color: var(--muted); font-size: .86rem; }
+.bib { position: relative; min-width: 0; }
+.bib pre { margin: 0; padding: 1rem 1.1rem; padding-right: 5rem; background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; overflow-x: auto; font: 400 .8rem/1.6 var(--mono); color: var(--ink); white-space: pre; }
+.bib-copy { position: absolute; top: .6rem; right: .6rem; font: 500 .74rem/1 var(--body); padding: .45rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+.bib-copy:hover { border-color: var(--accent); color: var(--accent-ink); } .bib-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.center { text-align: center; margin-inline: auto; }
+.topnav { position: sticky; top: 0; z-index: 20; background: var(--nav); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); padding-inline: 16px; }
+.topnav-in { max-width: var(--wide); margin-inline: auto; display: flex; gap: 1.3rem; align-items: center; overflow-x: auto; white-space: nowrap; padding-block: .7rem; font: 500 .86rem/1 var(--body); scrollbar-width: none; }
+.topnav a { color: var(--nav-link); text-decoration: none; }
+.topnav a:hover { color: var(--ink); }
+.topnav .brand { font: 800 .95rem/1 var(--display); color: var(--ink); margin-right: auto; }
+.hero { padding-block: 3.4rem 1.4rem; display: grid; gap: 1.1rem; justify-items: center; text-align: center; }
+.hero h1 { font-size: clamp(3.4rem, 11vw, 6.2rem); font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.hero h1 .three { color: var(--accent); }
+.sub { font-family: var(--display); font-size: clamp(1.15rem, 2.6vw, 1.55rem); font-weight: 600; }
+.venue { font: 500 .76rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-ink); background: var(--accent-soft); padding: .45rem .8rem; border-radius: 999px; }
+.authors { font-size: 1.05rem; }
+.authors a { color: var(--ink); }
+.authors sup { color: var(--accent-ink); font-weight: 600; margin-left: .08em; }
+.affil { color: var(--muted); font-size: .95rem; margin-top: -.6rem; }
+.eqn { color: var(--muted); font-size: .82rem; margin-top: -.7rem; display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1.1rem; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem; margin-top: .3rem; }
+.btn { display: inline-flex; align-items: center; gap: .45rem; padding: .6rem 1.05rem; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 .92rem/1 var(--body); text-decoration: none; }
+.btn.off { color: var(--muted); }
+a.btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+.btn .soon { font: 500 .66rem/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.tldr-line { font-size: 1.02rem; text-align: center; text-wrap: balance; }
+.tldr-line.col { max-width: 58rem; }
+.tldr-line b { font: 600 .74rem/1 var(--mono); letter-spacing: .1em; color: var(--accent-ink); margin-right: .5rem; }
+.plate { background: var(--surface); border: 1px solid var(--line); border-radius: .8rem; }
+.plate img { display: block; width: 100%; height: auto; }
+.seg { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: .2rem; padding: .25rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.seg button { border: 0; background: none; color: var(--muted); font: 500 .9rem/1 var(--body); padding: .55rem 1.05rem; border-radius: 999px; cursor: pointer; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--sel); color: var(--sel-fg); }
+.ctl { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .6rem 1.4rem; }
+.ctl .lab { font: 500 .72rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ctl > div { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; justify-content: center; }
+.pipe { display: grid; grid-template-columns: minmax(0, 2.7fr) minmax(15rem, 1fr); gap: .8rem; width: 100%; align-items: stretch; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(4, minmax(0, 1fr)) auto; gap: .5rem; }
+.steps button { width: 100%; height: 100%; text-align: left; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .65rem; align-items: center; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); color: var(--ink); cursor: pointer; font: inherit; position: relative; overflow: hidden; }
+.steps .no { width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; font: 600 .8rem/1 var(--mono); background: var(--bg); color: var(--muted); }
+.steps .tt { font: 650 1.05rem/1.25 var(--display); }
+.steps .ds { grid-column: 1 / -1; font: 400 .9rem/1.5 var(--body); color: var(--muted); }
+.steps button:not(.pp) { align-content: center; row-gap: .5rem; padding: .9rem 1rem; }
+.steps button[aria-current="step"] { border-color: var(--accent); }
+.steps button[aria-current="step"] .no { background: var(--step); color: var(--step-fg); }
+.steps .bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--accent); }
+.playing .steps button[aria-current="step"] .bar { animation: bar var(--dur, 5s) linear forwards; }
+@keyframes bar { to { width: 100%; } }
+.steps li:last-child { justify-self: center; }
+.steps .pp { width: auto; height: auto; display: block; border-radius: 999px; color: var(--muted); font: 500 .8rem/1 var(--body); padding: .55rem .9rem; white-space: nowrap; }
+.stage { padding: .7rem .8rem .8rem; display: grid; gap: .5rem; min-width: 0; align-content: start; }
+.hv-in { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .8rem; align-items: center; }
+.hv-in .lab { font: 500 .72rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.count { font: 500 .78rem/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.film { overflow: hidden; position: relative; }
+.film::before, .film::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1.6rem; z-index: 1; }
+.film::before { left: 0; background: linear-gradient(90deg, var(--surface), transparent); }
+.film::after { right: 0; background: linear-gradient(-90deg, var(--surface), transparent); }
+.film-track { display: flex; gap: .35rem; width: max-content; }
+.film-track img { height: 2.6rem; width: auto; border-radius: .25rem; display: block; flex: none; }
+.hv { display: block; width: 100%; height: auto; overflow: hidden; }
+.hv .ch { transform-origin: 0 0; }
+.hv .halo { fill: none; stroke-width: 70; stroke-linecap: round; stroke-linejoin: round; opacity: .2; }
+.hv .trc { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.hv .tr { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.hv .node { opacity: 0; }
+.hv[data-st="2"] .node, .hv[data-st="3"] .node { opacity: 1; }
+.hv[data-st="3"] .halo { opacity: 0; }
+.hv[data-st="3"] .tr { stroke: var(--final); }
+.hv[data-st="3"] .trc { stroke: var(--final-case); }
+.hv.blank .ch { opacity: 0; }
+.hv .rule, .hv .rest { opacity: 0; } .hv[data-st="0"] .rule, .hv[data-st="0"] .rest { opacity: 1; }
+.hv .rule path { fill: none; stroke-linecap: round; } .hv .rule .rc { stroke: #fff; stroke-width: 11; } .hv .rule .rl { stroke: var(--ink); stroke-width: 4.5; }
+.hv .lab, .hv .sn1 { font: 600 34px var(--mono); fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 9px; stroke-linejoin: round; }
+.hv .lab { opacity: 0; } .hv[data-st="0"] .lab { opacity: 1; }
+.hv .snote { opacity: 0; } .hv[data-st="0"] .snote, .hv[data-st="1"] .snote { opacity: 1; }
+.hv .sn1 { fill: var(--ink); font-size: 28px; } .hv .sn2 { font: 700 28px var(--body); fill: var(--ink); } .hv .snh { fill: var(--hl); }
+.hv .startm { fill: var(--ink); stroke: #fff; stroke-width: 4; }
+.hv .endm { transform-origin: 0 0; opacity: 0; }
+.hv[data-st="1"] .endm, .hv[data-st="2"] .endm, .hv[data-st="3"] .endm { opacity: 1; }
+.hv .ringc { fill: none; stroke: var(--bad); stroke-width: 6; }
+.hv .ring { fill: none; stroke: var(--accent); stroke-width: 6; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.hv .endt { font: 600 30px var(--body); fill: var(--bad); paint-order: stroke; stroke: #fff; stroke-width: 9px; stroke-linejoin: round; }
+.hv[data-st="3"] .ringc { stroke: var(--accent); }
+.hv[data-st="3"] .endt { fill: var(--accent-ink); }
+.charts2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.chart { padding: 1rem 1.1rem .6rem; display: grid; gap: .3rem; align-content: start; position: relative; min-width: 0; }
+.chart-h { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.chart-h b { font: 650 .98rem/1.2 var(--display); }
+.legend { display: flex; gap: 1rem; font-size: .78rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: .9rem; height: 0; border-top: 2px solid var(--c); margin-right: .35rem; vertical-align: middle; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .g { stroke: var(--line); } .chart .ax { stroke: var(--base-soft); }
+.chart .tk { font: 400 11px var(--mono); fill: var(--muted); } .chart .xl { font: 400 11px var(--body); fill: var(--muted); }
+.chart .ln { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .end { font: 600 11.5px var(--body); fill: var(--ink); } .chart .end tspan { font-weight: 400; fill: var(--muted); }
+.chart .cross { stroke: var(--base); stroke-width: 1; opacity: 0; }
+.chart .val { opacity: 0; pointer-events: none; }
+.chart .val rect { fill: #f9fafb; } .chart .val text { font: 500 9.5px var(--mono); fill: var(--ink); }
+.mot-h { width: 100%; display: grid; gap: .7rem; }
+.mot-h h2 { font-size: clamp(1.7rem, 3.4vw, 2.2rem); }
+.mot-h em, .mo em { font-style: inherit; color: var(--em); }
+.motiv { display: grid; width: 100%; }
+.mo { padding: 1.5rem 0; border-top: 1px solid var(--line); display: grid; gap: .95rem; }
+.mo h3 { font-size: 1.4rem; font-weight: 700; line-height: 1.25; }
+.mo .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.2rem; }
+.mo p { font-size: 1.02rem; color: var(--muted); line-height: 1.65; }
+.mo p b { color: var(--ink); font-weight: 600; }
+.mo .who { display: block; font: 500 .72rem/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: .55rem; }
+.mo .fix { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: .6rem; padding: 1rem 1.25rem 1.1rem; color: var(--ink); }
+.mo .fix .who { width: fit-content; background: var(--accent); color: #fff; font-weight: 600; padding: .34rem .55rem; border-radius: .3rem; margin-bottom: .7rem; }
+.motiv:not(.stack) .was { padding-top: 1rem; }
+.motiv.stack .pair { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+.thumbs { display: flex; gap: .5rem; overflow-x: auto; padding: .3rem .2rem .7rem; scroll-snap-type: x proximity; }
+.thumbs button { flex: none; height: 3.6rem; aspect-ratio: var(--ar); border: 2px solid var(--line); border-radius: .45rem; background-color: #fff; background-size: 400% 200%; background-position: 100% 0; cursor: pointer; padding: 0; scroll-snap-align: center; position: relative; }
+.thumbs button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.thumbs button span { position: absolute; left: .25rem; top: .2rem; font: 500 .62rem/1 var(--mono); color: var(--muted); background: #ffffffd0; border-radius: 3px; padding: 1px 3px; }
+.qv { width: 100%; display: grid; gap: 1rem; --p: 50%; }
+.panes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.ctl .lab.big { font: 600 1.02rem/1.2 var(--body); letter-spacing: 0; text-transform: none; color: var(--ink); }
+.pane { display: grid; gap: .45rem; align-content: start; }
+.pane > b { font: 600 .8rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: center; }
+.cmp { position: relative; aspect-ratio: var(--ar); background: #fff; border: 1px solid var(--line); border-radius: .8rem; overflow: hidden; }
+.cmp .ly { position: absolute; inset: 0; background-color: #fff; background-size: 400% 200%; background-repeat: no-repeat; }
+.cmp .b { clip-path: inset(0 0 0 var(--p)); }
+.cmp .dv { position: absolute; top: 0; bottom: 0; left: var(--p); width: 2px; margin-left: -1px; background: var(--accent); }
+.cmp .dv::after { content: "‹ ›"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--knob); color: var(--knob-fg); box-shadow: 0 0 0 1.5px var(--knob-edge); font: 600 .8rem/1 var(--body); padding: .4rem .45rem; border-radius: 999px; white-space: nowrap; }
+.cmp .chip { position: absolute; top: .5rem; font: 600 .74rem/1 var(--body); padding: .35rem .55rem; border-radius: 999px; background: var(--ink); color: #fff; }
+.cmp .chip.l { left: .5rem; } .cmp .chip.r { right: .5rem; background: var(--accent); }
+.cmp input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.cmp:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.qnav { display: flex; justify-content: center; align-items: center; gap: .8rem; }
+.qnav button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; width: 2.3rem; height: 2.3rem; cursor: pointer; font-size: 1rem; color: var(--ink); }
+.qnav span { font: 500 .86rem/1 var(--body); min-width: 11rem; text-align: center; }
+.key { display: flex; justify-content: center; gap: 1.2rem; flex-wrap: wrap; font-size: .84rem; color: var(--muted); }
+.key i { display: inline-block; width: 1.1rem; height: 0; border-top: 2.5px solid var(--c); vertical-align: middle; margin-right: .35rem; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.dcard { padding: 1.1rem 1.2rem; display: grid; gap: .8rem; align-content: start; }
+.dcard-h { display: grid; gap: .1rem; }
+.dcard-h span { color: var(--muted); font-size: .84rem; }
+.brow { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr) 4.2rem; gap: .6rem; align-items: center; font-size: .86rem; }
+.brow .bn { color: var(--muted); white-space: nowrap; }
+.brow .bt { height: .8rem; display: block; }
+.brow .bt i { display: block; height: 100%; min-width: 3px; border-radius: 0 4px 4px 0; background: var(--base-soft); }
+.brow .bv { font: 500 .84rem/1 var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.brow.ours .bn { color: var(--ink); font-weight: 600; } .brow.ours .bt i { background: var(--accent); } .brow.ours .bv { font-weight: 600; }
+.dgain { font-size: .84rem; color: var(--accent-ink); border-top: 1px solid var(--line); padding-top: .65rem; }
+.v3 { display: grid; gap: 1rem; }
+.subq { margin-top: 2rem; }
+.sec-t { font-size: clamp(1.6rem, 3.2vw, 1.95rem); font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.v3-box { position: relative; overflow: hidden; }
+.v3-box canvas { display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 18rem; touch-action: pan-y; cursor: grab; }
+.v3-box canvas:active { cursor: grabbing; }
+.v3-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: .9rem; pointer-events: none; text-align: center; padding: 1rem; }
+.v3-btn { position: absolute; right: .6rem; top: .6rem; display: flex; gap: .3rem; }
+.v3-btn button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; min-width: 2.1rem; height: 2.1rem; padding: 0 .7rem; font: 500 .86rem/1 var(--body); cursor: pointer; }
+.v3-cap { position: absolute; left: .7rem; bottom: .6rem; font: 500 .74rem/1 var(--mono); color: var(--muted); background: #ffffffd9; padding: .3rem .5rem; border-radius: .3rem; }
+@media (max-width: 900px) {
+  .cards, .charts2 { grid-template-columns: minmax(0, 1fr); }
+  .pipe { grid-template-columns: minmax(0, 1fr); } .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; } .steps li:last-child { grid-column: 1 / -1; justify-self: center; }
+  .mo .pair { grid-template-columns: minmax(0, 1fr); }
+  .panes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .panes { grid-template-columns: minmax(0, 1fr); }
+  .hv-in { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .seg button { transition: background-color .15s, border-color .15s, color .15s; }
+  .brow .bt i { transition: width .45s cubic-bezier(.2, .7, .2, 1); }
+  .film-track { animation: slide 26s linear infinite; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+  .chart .ln { stroke-dasharray: 1; animation: draw 1.6s ease-out both; }
+  @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  .hv .ch { transition: transform 1.6s cubic-bezier(.5, 0, .2, 1), opacity .45s ease-out; }
+  .hv[data-st="0"] .ch { transition-delay: 0s, calc(var(--i) * .13s); }
+  .hv.jump .ch { transition: none; }
+  .hv .halo, .hv .node, .hv .endm, .hv .rule, .hv .rest, .hv .lab, .hv .snote { transition: opacity .7s; } .hv .tr, .hv .trc { transition: stroke .7s; }
+  .hv .endm { transition: transform 1.6s cubic-bezier(.5, 0, .2, 1), opacity .7s; }
+  .hv.jump .endm { transition: none; }
+  .hv[data-st="3"] .ring { animation: ring 1.6s ease-out 1.2s infinite; }
+  @keyframes ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+}
+.rv .reveal { opacity: 0; transform: translateY(14px); transition: opacity .6s ease, transform .6s ease; transition-delay: var(--d, 0ms); }
+.rv .reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .rv .reveal { opacity: 1; transform: none; transition: none; } }
+</style>
+<script>document.documentElement.classList.add('rv');</script>
+</head>
+<body>
+<nav class="topnav" aria-label="Sections"><div class="topnav-in"><a class="brand" href="#top">LoP3R</a>
+  <a href="#method">Method</a><a href="#motivation">Motivation</a><a href="#qualitative">Qualitative</a><a href="#results">Results</a><a href="#citation">Citation</a></div></nav>
+<div class="page" id="top">
+<header class="hero col">
+  <p class="venue reveal">arXiv 2026</p>
+  <h1 class="reveal" style="--d:60ms">LoP<span class="three">3</span>R</h1>
+  <p class="sub reveal" style="--d:120ms">Long Sequence Panoramic 3D Reconstruction</p>
+  <p class="authors reveal" style="--d:180ms"><a href="https://mungyeom011.github.io/" target="_blank" rel="noopener">Mungyeom Kim</a><sup>1,*</sup>, <a href="https://jahyeok-koo.github.io/" target="_blank" rel="noopener">Jahyeok Koo</a><sup>1,*</sup>, <a href="https://icetea-cv.github.io/" target="_blank" rel="noopener">Jongmin Lee</a><sup>1,‡</sup>, <a href="https://hg010303.github.io/" target="_blank" rel="noopener">Honggyu An</a><sup>1,‡</sup>, <a href="https://sites.google.com/view/minjeon/home" target="_blank" rel="noopener">Minkyeong Jeon</a><sup>1</sup>, <a href="https://kjae0.github.io/" target="_blank" rel="noopener">Jaeyeong Kim</a><sup>1</sup>, Wonjun Seong<sup>2</sup>, Hyeongbok Kim<sup>2</sup>, <a href="https://cvlab.kaist.ac.kr/members/faculty" target="_blank" rel="noopener">Seungryong Kim</a><sup>1,†</sup></p>
+  <p class="affil reveal" style="--d:220ms"><sup>1</sup>KAIST AI · <sup>2</sup>AIWORKX</p>
+  <p class="eqn reveal" style="--d:240ms"><span><sup>*</sup>Co-first authors</span><span><sup>‡</sup>Co-second authors</span><span><sup>†</sup>Corresponding author</span></p>
+  <nav class="links reveal" style="--d:280ms" aria-label="Paper resources">
+    <a class="btn" href="https://arxiv.org/abs/2612.04356" target="_blank" rel="noopener">Paper</a>
+    <a class="btn" href="https://github.com/cvlab-kaist/LoP3R" target="_blank" rel="noopener">Code</a>
+    <span class="btn off">Hugging Face Demo <span class="soon">coming soon</span></span>
+  </nav>
+</header>
+<p class="tldr-line col reveal" style="--d:340ms"><b>TL;DR</b> LoP3R is a <mark>training-free pipeline for long panoramic sequences</mark>: a pose graph with one node per panorama refines every timestep inside a chunk from the per-view predictions, while each panorama stays rigid.</p>
+
+<section class="wide" id="method" style="padding-top:2.4rem">
+  <div class="pipe" id="pipe">
+    <div class="plate stage reveal">
+      <svg class="hv" id="hv" viewBox="110 0 1380 1040" role="img" aria-label="Five chunk reconstructions of a courtyard loop start at different scales and orientations, chain into a drifting map, are refined on the panoramic pose graph, and close the loop."></svg>
+      <div class="hv-in"><span class="lab">Input</span>
+        <div class="film" aria-hidden="true"><div class="film-track" id="film"></div></div>
+        <span class="count">243 panoramas · 102 m</span></div>
+    </div>
+    <ol class="steps reveal" style="--d:80ms">
+      <li><button type="button" id="st0" data-st="0"><span class="no">1</span><span class="tt">Local reconstruction</span><span class="ds">Each short chunk is reconstructed on its own.</span><span class="bar"></span></button></li>
+      <li><button type="button" id="st1" data-st="1"><span class="no">2</span><span class="tt">Chunk alignment</span><span class="ds">Chunks are aligned to a common scale and frame.</span><span class="bar"></span></button></li>
+      <li><button type="button" id="st2" data-st="2"><span class="no">3</span><span class="tt">Panoramic pose graph</span><span class="ds">One node per panorama refines every camera pose.</span><span class="bar"></span></button></li>
+      <li><button type="button" id="st3" data-st="3"><span class="no">4</span><span class="tt">Panoramic loop closure</span><span class="ds">Revisited places add loop constraints that reduce drift.</span><span class="bar"></span></button></li>
+      <li><button type="button" class="pp" id="pp" aria-pressed="true">Pause</button></li>
+    </ol>
+  </div>
+</section>
+
+<section class="wide" id="motivation">
+  <div class="mot-h reveal"><p class="eyebrow">Motivation</p><h2>Where existing pipelines fall short, and <em>what LoP3R changes</em></h2></div>
+  <div class="motiv">
+    <article class="mo reveal" style="--d:0ms">
+      <h3>1. Each chunk moves as <em>one rigid block</em></h3>
+      <div class="pair">
+        <p class="was"><span class="who">Existing pipelines</span>VGGT-Long and RIGOR optimize a <b>single transformation per chunk</b>. Every pose inside a chunk moves with it, so the errors between its timesteps are never refined. RIGOR uses the panoramic structure only to repair views inside each chunk before this step.</p>
+        <p class="fix"><span class="who">LoP3R</span>The <b>panoramic pose graph</b> has one node per panorama, so every timestep inside a chunk can move on its own. Each panorama stays rigid: its views follow from the node through the fixed rotations, and their per-view predictions are kept as edges.</p>
+      </div></article>
+    <article class="mo reveal" style="--d:80ms">
+      <h3>2. Scale and pose are aligned <em>in one step</em></h3>
+      <div class="pair">
+        <p class="was"><span class="who">Existing pipelines</span>Consecutive chunks are aligned with one <b>Sim(3)</b>, scale and pose together, from the 3D points of their overlapping frames.</p>
+        <p class="fix"><span class="who">LoP3R</span><b>Scale comes first</b>: all chunks are brought to a common scale from the predicted depths of the images they share, and the poses are aligned afterwards.</p>
+      </div></article>
+    <article class="mo reveal" style="--d:160ms">
+      <h3>3. Fixed loop criteria <em>miss revisits</em></h3>
+      <div class="pair">
+        <p class="was"><span class="who">Existing pipelines</span>A loop needs <b>one view pair</b> to be highly similar, or <b>all views</b> of two panoramas to be similar. At a revisit some views are occluded or look different, so loops are missed.</p>
+        <p class="fix"><span class="who">LoP3R</span><b>Panoramic loop detection</b> adapts the similarity threshold to the number of similar perspective views and recovers these loops.</p>
+      </div></article>
+  </div>
+</section>
+
+<section class="wide" id="qualitative">
+  <div class="head reveal"><h2 class="sec-t">Qualitative result</h2></div>
+  <div class="v3">
+    <div class="head reveal"><h3>Reconstructions in 3D</h3>
+      <p class="note">Point clouds reconstructed by LoP3R. Drag to rotate; pinch or use the buttons to zoom.</p></div>
+    <div class="ctl reveal" style="--d:80ms">
+      <div><span class="lab" id="v3d-sl">Scene</span><div class="seg" role="group" aria-labelledby="v3d-sl" id="v3d-seg"></div></div>
+    </div>
+    <div class="plate v3-box reveal" style="--d:120ms"><canvas id="v3d" aria-label="Interactive 3D point cloud of LoP3R's reconstruction"></canvas>
+      <p class="v3-msg" id="v3d-msg" hidden></p>
+      <div class="v3-btn"><button type="button" id="v3d-in" aria-label="Zoom in">+</button><button type="button" id="v3d-out" aria-label="Zoom out">−</button><button type="button" id="v3d-reset">Reset</button></div>
+      <span class="v3-cap" id="v3d-cap"></span></div>
+  </div>
+  <div class="head subq reveal"><h3 class="sec-t">Qualitative comparison</h3>
+    <p>Pick a scene and a baseline, then move the pointer across a picture.<br>The left side of a comparison shows the baseline, the right side LoP3R.</p></div>
+  <div class="qv reveal" id="qv">
+    <div class="thumbs" id="thumbs" role="group" aria-label="Scene"></div>
+    <div class="ctl"><div><span class="lab big" id="qa-l">Compare LoP3R with</span><div class="seg" role="group" aria-labelledby="qa-l">
+      <button type="button" id="qa-1" data-qa="1" aria-pressed="true">VGGT-Long</button>
+      <button type="button" id="qa-2" data-qa="2" aria-pressed="false">RIGOR</button></div></div></div>
+    <div class="panes" id="panes">
+      <div class="pane" id="pane-gt"><b>Ground truth</b><div class="cmp"><div class="ly" id="pg"></div></div></div>
+      <div class="pane"><b>Point cloud</b><div class="cmp"><div class="ly a" id="pa0"></div><div class="ly b" id="pb0"></div><span class="chip l qa-name">VGGT-Long</span><span class="chip r">LoP3R</span><div class="dv"></div>
+        <input type="range" id="sl0" min="0" max="100" value="50" aria-label="Divider position, point cloud"></div></div>
+      <div class="pane"><b>Camera trajectory</b><div class="cmp"><div class="ly a" id="pa1"></div><div class="ly b" id="pb1"></div><span class="chip l qa-name">VGGT-Long</span><span class="chip r">LoP3R</span><div class="dv"></div>
+        <input type="range" id="sl1" min="0" max="100" value="50" aria-label="Divider position, camera trajectory"></div></div>
+    </div>
+    <div class="qnav"><button type="button" id="q-prev" aria-label="Previous scene">←</button><span id="q-name"></span><button type="button" id="q-next" aria-label="Next scene">→</button></div>
+    <p class="key"><span><i style="--c:#111"></i>ground-truth trajectory</span><span><i style="--c:#e91e9c"></i>estimated trajectory</span></p>
+  </div>
+</section>
+
+<section class="wide" id="results">
+  <div class="head reveal"><h2 class="sec-t">Quantitative result</h2>
+    <p>Every method in a card runs on the same reconstruction backbone. Lower is better.</p></div>
+  <div class="ctl reveal">
+    <div><span class="lab" id="bb-l">Backbone</span><div class="seg" role="group" aria-labelledby="bb-l">
+      <button type="button" id="bb-pi3" data-bb="π³" aria-pressed="false">π³</button>
+      <button type="button" id="bb-omega" data-bb="VGGT-Ω" aria-pressed="false">VGGT-Ω</button>
+      <button type="button" id="bb-da3" data-bb="DA3" aria-pressed="true">Depth Anything 3</button></div></div>
+    <div><span class="lab" id="mt-l">Metric</span><div class="seg" role="group" aria-labelledby="mt-l">
+      <button type="button" id="mt-0" data-mt="0" aria-pressed="true">ATE</button>
+      <button type="button" id="mt-1" data-mt="1" aria-pressed="false">RPE<sub>r</sub></button>
+      <button type="button" id="mt-2" data-mt="2" aria-pressed="false">RPE<sub>t</sub></button></div></div>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section class="wide" id="scalability">
+  <div class="head reveal"><p class="eyebrow">Scalability</p><h2>Accuracy and runtime as sequences grow</h2></div>
+  <div class="charts2">
+    <div class="plate chart reveal" id="c-ate"></div>
+    <div class="plate chart reveal" style="--d:80ms" id="c-time"></div>
+  </div>
+</section>
+
+<section class="col" id="citation">
+  <p class="eyebrow reveal">Citation</p>
+  <div class="bib reveal" style="--d:80ms"><pre id="bib">@article{kim2026lop3r,
+  title   = {LoP3R: Long Sequence Panoramic 3D Reconstruction},
+  author  = {Kim, Mungyeom and Koo, Jahyeok and Lee, Jongmin and An, Honggyu and Jeon, Minkyeong and Kim, Jaeyeong and Seong, Wonjun and Kim, Hyeongbok and Kim, Seungryong},
+  journal = {arXiv preprint arXiv:2612.04356},
+  year    = {2026}
+}</pre><button type="button" class="bib-copy" id="bib-copy">Copy</button></div>
+</section>
+
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const VC = [0, 1, 2, 3, 4, 5].map(v => `var(--v${v})`);
+  const rio = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); rio.unobserve(e.target); } }), { threshold: 0, rootMargin: '0px 0px -4% 0px' }) : null;
+  const watchReveal = () => document.querySelectorAll('.reveal:not(.in)').forEach(el => rio ? rio.observe(el) : el.classList.add('in'));
+  const seeAll = () => document.querySelectorAll('.reveal:not(.in)').forEach(el => { if (el.getBoundingClientRect().top < window.innerHeight) el.classList.add('in'); });
+  watchReveal(); document.addEventListener('scroll', seeAll, { passive: true }); window.addEventListener('load', () => setTimeout(seeAll, 800));
+  function group(sel, attr, fn) {
+    const bs = [...document.querySelectorAll(sel)];
+    bs.forEach(b => b.addEventListener('click', () => { bs.forEach(x => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset[attr]); }));
+  }
+  const rad = d => d * Math.PI / 180, f1 = n => n.toFixed(1), pt = (r, d) => [r * Math.cos(rad(d)), r * Math.sin(rad(d))];
+  const sides = r => VC.map((c, v) => { const a = pt(r, v * 60 - 120), b = pt(r, v * 60 - 60), k = .12;
+    return `<path d="M${f1(a[0] + (b[0] - a[0]) * k)} ${f1(a[1] + (b[1] - a[1]) * k)} L${f1(b[0] + (a[0] - b[0]) * k)} ${f1(b[1] + (a[1] - b[1]) * k)}" stroke="${c}" stroke-width="${f1(r * .26)}" stroke-linecap="round" fill="none"/>`; });
+  const hub = r => `<circle r="${f1(r * .18)}" fill="var(--ink)"/>`, mark = r => sides(r).join('') + hub(r);
+  const HV = {"view":[1600,1040],"start":[1138.1,579.6],"ends":[[1252.3,362.6],[1185.4,712.5],[1151.3,626.5],[1137.3,580.5]],"metres_per_unit":0.0482,"film":["hpano1.webp","hpano2.webp","hpano3.webp"],"film_px":[759,191],"count":"243 panoramas · 102 m","chunks":[{"img":"he_c0.webp","box":[514.7,458.4,764.7,458.7],"P":[1138.1,579.6],"C":[953.9,745.4],"line":[[1138.1,579.6],[1144.3,606.3],[1154.2,635.5],[1155.2,663.0],[1155.6,692.6],[1150.3,722.2],[1139.8,736.4],[1120.6,751.5],[1093.7,771.1],[1068.5,790.5],[1042.0,792.1],[1021.0,787.7],[1000.0,786.3],[984.0,785.7],[981.5,785.9],[979.7,785.8],[960.9,784.8],[956.9,782.4],[957.1,781.8],[956.0,783.0],[940.2,779.0],[916.6,771.0],[890.5,764.4],[857.2,758.5],[822.3,756.7],[791.0,765.5],[756.9,769.7],[728.6,760.3],[702.5,749.6],[673.6,735.7],[651.1,724.3],[634.3,715.3]],"T":[[1303.0,670.9,-14.0,0.86],[1138.1,579.6,0.0,1.0],[1138.1,579.6,0.0,1.0],[1138.1,579.6,0.0,1.0]]},{"img":"he_c1.webp","box":[322.0,331.8,768.0,578.0],"P":[967.3,785.2],"C":[691.7,691.1],"line":[[967.3,785.2],[957.8,784.3],[956.9,782.4],[957.2,781.5],[957.0,782.3],[956.0,783.0],[948.5,781.5],[931.4,776.0],[916.6,771.0],[899.6,766.4],[880.2,762.3],[857.2,758.5],[834.5,756.1],[811.1,758.6],[791.0,765.5],[767.9,770.7],[746.5,766.9],[728.6,760.3],[711.6,753.6],[693.1,745.0],[673.6,735.7],[658.4,728.3],[642.8,719.9],[624.9,709.9],[603.4,698.7],[584.1,690.6],[566.0,681.3],[548.6,669.9],[535.7,661.0],[523.0,650.1],[508.1,635.2],[496.2,620.3],[488.8,607.2],[478.1,587.9],[464.8,564.8],[456.0,545.2],[448.7,523.1],[446.2,500.3],[444.7,486.9],[445.1,472.3],[452.0,453.7]],"T":[[710.0,803.5,12.0,0.36],[967.3,785.2,7.4,1.035],[967.3,785.2,1.4,1.011],[967.3,785.2,0.0,1.0]]},{"img":"he_c2.webp","box":[322.0,132.4,528.0,707.3],"P":[634.3,715.3],"C":[542.9,468.8],"line":[[634.3,715.3],[614.3,704.0],[593.2,694.2],[575.3,686.6],[556.9,675.5],[541.6,665.1],[529.7,656.2],[515.7,643.1],[501.1,627.2],[492.6,614.3],[484.1,598.4],[471.2,576.4],[459.8,554.4],[452.1,535.2],[446.9,510.6],[445.6,493.1],[444.4,480.0],[447.6,463.6],[457.8,442.7],[466.9,422.6],[471.8,407.9],[478.3,393.8],[489.4,378.9],[504.2,362.9],[519.4,349.2],[535.0,338.9],[550.3,330.9],[568.0,321.1],[588.6,308.9],[609.3,300.8],[632.0,290.8],[653.9,280.3],[675.8,273.1],[694.6,266.9],[715.6,258.2],[725.4,254.9]],"T":[[384.9,506.9,-8.0,0.68],[628.8,687.8,5.6,1.071],[632.4,706.3,2.8,1.022],[634.3,715.3,0.0,1.0]]},{"img":"he_c3.webp","box":[330.0,124.4,636.0,490.7],"P":[452.0,453.7],"C":[701.9,335.9],"line":[[452.0,453.7],[463.2,431.9],[469.4,415.0],[474.6,400.9],[483.1,386.5],[496.7,370.8],[511.8,355.5],[527.2,343.8],[542.6,334.6],[558.6,326.7],[578.2,314.7],[598.9,304.4],[620.4,296.4],[643.2,285.2],[665.0,276.3],[685.3,270.2],[705.0,262.6],[725.4,254.9],[745.4,251.5],[769.5,249.8],[793.0,247.9],[813.2,246.8],[823.9,247.6],[832.0,251.8],[839.9,265.5],[841.6,283.2],[840.4,300.4],[839.0,316.1],[839.1,326.0],[839.7,336.6],[840.8,348.5],[840.8,367.2],[838.6,389.9],[834.3,409.4],[828.9,430.2],[823.9,450.1],[822.7,468.9],[823.9,491.1]],"T":[[521.9,129.9,16.0,0.44],[476.6,382.0,16.0,1.109],[459.4,430.1,4.2,1.033],[452.0,453.7,0.0,1.0]]},{"img":"he_c4.webp","box":[603.3,124.4,658.0,577.3],"P":[725.4,254.9],"C":[886.9,431.1],"line":[[725.4,254.9],[745.4,251.5],[769.5,249.8],[793.0,247.9],[813.2,246.8],[823.9,247.6],[832.0,251.8],[839.9,265.5],[841.6,283.2],[840.4,300.4],[839.0,316.1],[839.1,326.0],[839.7,336.6],[840.8,348.5],[840.8,367.2],[838.6,389.9],[834.3,409.4],[828.9,430.2],[823.9,450.1],[822.7,468.9],[823.9,491.1],[824.3,505.7],[825.7,510.3],[829.3,512.8],[832.5,515.5],[836.9,517.9],[845.4,517.6],[860.2,518.0],[879.2,520.2],[900.1,523.2],[925.2,526.3],[945.4,529.4],[963.3,531.5],[981.2,533.6],[998.8,534.5],[1019.5,536.4],[1044.3,538.7],[1069.1,543.5],[1091.5,548.8],[1113.7,557.2],[1130.8,571.3],[1137.3,580.5]],"T":[[891.8,168.3,-10.0,0.78],[820.5,233.0,14.4,1.148],[756.2,245.9,5.6,1.045],[725.4,254.9,0.0,1.0]]}],"crop":[110,1490]};
+  const hvLayout = HV => {
+    const U = 1 / HV.metres_per_unit, RL = 2.5 * U, OFF = 7.2 * U, PIC = 6 * U, kept = [HV.start];
+    const at0 = (c, q) => { const [x, y, a, k] = c.T[0], r = a * Math.PI / 180, dx = q[0] - c.P[0], dy = q[1] - c.P[1]; return [x + k * (dx * Math.cos(r) - dy * Math.sin(r)), y + k * (dx * Math.sin(r) + dy * Math.cos(r))]; };
+    const p0 = HV.chunks.map(c => c.line.map(q => at0(c, q)));
+    return HV.chunks.map((c, i) => {
+      const nx = HV.chunks[i + 1]; let cut = c.line.length - 1;
+      if (nx) { let best = 1e9; c.line.forEach((q, k) => { const g = Math.hypot(q[0] - nx.P[0], q[1] - nx.P[1]); if (g < best) { best = g; cut = k; } }); }
+      const own = c.line.slice(0, cut + 1), rest = c.line.slice(cut);
+      const nodes = own.filter((q, k) => k % 6 === 3).filter(q => kept.every(z => Math.hypot(z[0] - q[0], z[1] - q[1]) > 44) && kept.push(q));
+      const side = (m, sg) => { const a = c.line[Math.max(0, m - 3)], b = c.line[Math.min(c.line.length - 1, m + 3)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+        const n = [-sg * t[1], sg * t[0]], q = [c.line[m][0] + n[0] * OFF, c.line[m][1] + n[1] * OFF], z = at0(c, q);
+        let room = Math.min(z[0] - 110, HV.view[0] - 110 - z[0], z[1] - (z[0] > HV.view[0] - 760 ? 190 : 80), HV.view[1] - 80 - z[1]);
+        p0.forEach((l, j) => l.forEach(w => { room = Math.min(room, Math.hypot(w[0] - z[0], w[1] - z[1]) - PIC * HV.chunks[j].T[0][3]); }));
+        return { q, t, n, room }; };
+      let best = null;
+      for (let m = 3; m < c.line.length - 3; m++) for (const sg of [1, -1]) { const o = side(m, sg); if (!best || o.room > best.room) best = o; }
+      return { own, rest, nodes, RL, q: best.q, t: best.t, n: best.n, room: best.room };
+    });
+  };
+  $('film').innerHTML = Array.from({ length: 12 }, (_, k) => `<img src="static/img/${HV.film[k % HV.film.length]}" alt="" width="${HV.film_px[0]}" height="${HV.film_px[1]}">`).join('');
+  (() => {
+    const svg = $('hv'), pipe = $('pipe');
+    const d = l => l.map((p, k) => (k ? 'L' : 'M') + p[0] + ' ' + p[1]).join(' ');
+    const LAY = hvLayout(HV), NX = (HV.crop ? HV.crop[1] : HV.view[0]) - 40;
+    const ruler = o => { const e = (u, v) => `${(o.q[0] + u * o.t[0] + v * o.n[0]).toFixed(1)} ${(o.q[1] + u * o.t[1] + v * o.n[1]).toFixed(1)}`;
+      const r = `M${e(-o.RL, -11)} L${e(-o.RL, 11)} M${e(-o.RL, 0)} L${e(o.RL, 0)} M${e(o.RL, -11)} L${e(o.RL, 11)}`; return `<g class="rule"><path class="rc" d="${r}"/><path class="rl" d="${r}"/></g>`; };
+    svg.innerHTML = HV.chunks.map((c, i) => `<g class="ch" style="--i:${i}"><path class="halo" d="${d(c.line)}" stroke="${VC[[4, 1, 3][i % 3]]}"/>`
+        + `<image href="static/img/${c.img}" x="${c.box[0]}" y="${c.box[1]}" width="${c.box[2]}" height="${c.box[3]}"/></g>`).join('')
+      + LAY.map((o, i) => `<g class="ch" style="--i:${i}">` + (o.rest.length > 1 ? `<g class="rest"><path class="trc" d="${d(o.rest)}"/><path class="tr" d="${d(o.rest)}"/></g>` : '')
+            + `<path class="trc" d="${d(o.own)}"/><path class="tr" d="${d(o.own)}"/></g>`).join('')
+      + LAY.map((o, i) => `<g class="ch" style="--i:${i}">` + o.nodes.map(q => `<g class="node" transform="translate(${q[0]} ${q[1]})"><circle r="22" fill="#fff"/>${mark(15)}</g>`).join('') + ruler(o) + '</g>').join('')
+      + HV.chunks.map((c, i) => `<text class="lab" id="hl${i}" text-anchor="middle">s<tspan dy="9" font-size="23">${i + 1}</tspan></text>`).join('')
+      + `<g class="snote"><rect class="snh" id="hnh" y="76" height="27" rx="4"/><text class="sn1" id="hn1" x="${NX}" y="56" text-anchor="end"></text><text class="sn2" id="hn2" x="${NX}" y="98" text-anchor="end"></text></g>`
+      + `<circle class="startm" cx="${HV.start[0]}" cy="${HV.start[1]}" r="11"/>`
+      + '<g class="endm" id="hend"><circle class="ring" r="30"/><circle class="ringc" r="30"/><text class="endt" id="hendt" text-anchor="middle" y="-46"></text></g>';
+    const chs = [...svg.querySelectorAll('.ch')];
+    const place = st => {
+      HV.chunks.forEach((c, i) => {
+        const [x, y, a, k] = c.T[st], r = a * Math.PI / 180, o = LAY[i], dx = o.q[0] - c.P[0], dy = o.q[1] - c.P[1], co = Math.cos(r), si = Math.sin(r);
+        for (let g = i; g < chs.length; g += HV.chunks.length) chs[g].style.transform = `translate(${x}px,${y}px) rotate(${a}deg) scale(${k}) translate(${-c.P[0]}px,${-c.P[1]}px)`;
+        const l = $('hl' + i);
+        l.setAttribute('x', (x + k * (dx * co - dy * si) + 40 * (o.n[0] * co - o.n[1] * si)).toFixed(1));
+        l.setAttribute('y', (y + k * (dx * si + dy * co) + 40 * (o.n[0] * si + o.n[1] * co) + 9).toFixed(1));
+      });
+      $('hend').style.transform = `translate(${HV.ends[st][0]}px,${HV.ends[st][1]}px)`;
+      $('hendt').textContent = ['', 'drift', 'drift', 'loop closed'][st];
+      if (st < 2) {
+        const sub = k => `s<tspan dy="7" font-size="19">${k}</tspan><tspan dy="-7"> </tspan>`, n1 = $('hn1'), n2 = $('hn2');
+        n1.innerHTML = HV.chunks.map((c, k) => sub(k + 1)).join(st ? '= ' : '≠ '); n2.textContent = st ? 'one common scale' : 'different scales';
+        const w = n2.getComputedTextLength ? n2.getComputedTextLength() : 225, h = $('hnh'); h.setAttribute('x', NX - w - 8); h.setAttribute('width', w + 16);
+      }
+      svg.dataset.st = st;
+    };
+    const btns = [...pipe.querySelectorAll('[data-st]')], pp = $('pp'), DUR = [5600, 5200, 5200, 7200];
+    let cur = 0, timer = null, playing = !still;
+    const go = i => {
+      if (i === 0 && !still) {
+        svg.classList.add('jump', 'blank'); place(0); svg.getBoundingClientRect(); svg.classList.remove('jump');
+        requestAnimationFrame(() => svg.classList.remove('blank'));
+      } else place(i);
+      cur = i; btns.forEach((b, k) => k === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+      pipe.style.setProperty('--dur', DUR[i] + 'ms');
+    };
+    const arm = () => { clearTimeout(timer); pipe.classList.toggle('playing', playing); pp.textContent = playing ? 'Pause' : 'Play'; pp.setAttribute('aria-pressed', String(playing));
+      if (playing) timer = setTimeout(() => { go((cur + 1) % 4); arm(); }, DUR[cur]); };
+    btns.forEach((b, i) => b.addEventListener('click', () => { go(i); arm(); }));
+    pp.addEventListener('click', () => { playing = !playing; arm(); });
+    svg.classList.add('jump'); place(still ? 3 : 0); svg.getBoundingClientRect(); svg.classList.remove('jump');
+    cur = still ? 3 : 0; btns[cur].setAttribute('aria-current', 'step'); pipe.style.setProperty('--dur', DUR[cur] + 'ms'); arm();
+  })();
+  const Q = [["q01",400,288,1,"PanoCity city block"],["q02",400,391,1,"Hilti construction floor"],["q03",384,246,1],["q04",384,342,1],["q05",384,274,1],["q07",384,285,1],["q08",384,283,1],["q09",384,195,1],["q10",384,286,1],["q11",384,386,1],["q12",384,194,1],["q17",384,234,1]];
+  const NAMES = ['Ground truth', 'VGGT-Long', 'RIGOR'], qv = $('qv'), thumbs = $('thumbs');
+  let qs = 0, qa = 1;
+  thumbs.innerHTML = Q.map((q, i) => `<button type="button" id="th${i}" aria-pressed="${i === 0}" aria-label="Scene ${i + 1}" style="--ar:${q[1]}/${q[2]};background-image:url(static/img/${q[0]}.webp)"><span>${i + 1}</span></button>`).join('');
+  function drawQ() {
+    const q = Q[qs], url = `url(static/img/${q[0]}_hd.webp), url(static/img/${q[0]}.webp)`;
+    qv.querySelectorAll('.cmp').forEach(c => c.style.setProperty('--ar', `${q[1]}/${q[2]}`));
+    $('pg').style.backgroundImage = url; $('pg').style.backgroundPosition = '0% 0%';
+    [0, 1].forEach(r => { const a = $('pa' + r), b = $('pb' + r);
+      a.style.backgroundImage = b.style.backgroundImage = url;
+      a.style.backgroundPosition = `${qa / 3 * 100}% ${r * 100}%`; b.style.backgroundPosition = `100% ${r * 100}%`; });
+    qv.querySelectorAll('.qa-name').forEach(e => e.textContent = NAMES[qa]);
+    $('q-name').textContent = `Scene ${qs + 1} of ${Q.length}` + (q[4] ? ` · ${q[4]}` : '');
+    [...thumbs.children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === qs)));
+  }
+  const pick = i => { qs = (i + Q.length) % Q.length; drawQ(); const t = $('th' + qs); thumbs.scrollTo({ left: t.offsetLeft - thumbs.clientWidth / 2 + t.clientWidth / 2, behavior: still ? 'auto' : 'smooth' }); };
+  [...thumbs.children].forEach((b, i) => b.addEventListener('click', () => pick(i)));
+  $('q-prev').addEventListener('click', () => pick(qs - 1)); $('q-next').addEventListener('click', () => pick(qs + 1));
+  group('[data-qa]', 'qa', v => { qa = +v; drawQ(); });
+  const sls = [$('sl0'), $('sl1')];
+  sls.forEach(sl => sl.addEventListener('input', () => { qv.style.setProperty('--p', sl.value + '%'); sls.forEach(o => { if (o !== sl) o.value = sl.value; }); }));
+  sls.forEach(sl => sl.parentElement.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return;
+    const r = sl.parentElement.getBoundingClientRect(), v = Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100));
+    qv.style.setProperty('--p', v + '%'); sls.forEach(o => { o.value = v; });
+  }));
+  drawQ();
+  const MAIN = [["π³", "VGGT-SLAM 2.0", [1.541, 2.777, 1.232, 12.56, 0.75, 3.911, 2.525, 0.905, 0.615]], ["π³", "VGGT-Long", [1.005, 1.894, 0.706, 23.722, 0.527, 2.969, 3.078, 0.662, 0.436]], ["π³", "RIGOR", [0.458, 1.692, 0.366, 15.352, 0.516, 2.452, 2.315, 0.664, 0.366]], ["π³", "LoP3R", [0.254, 1.268, 0.236, 12.359, 0.335, 2.196, 0.762, 0.314, 0.155]], ["VGGT-Ω", "VGGT-SLAM 2.0", [1.143, 2.598, 0.864, 11.485, 0.623, 3.666, 1.538, 0.565, 0.357]], ["VGGT-Ω", "VGGT-Long", [0.859, 1.628, 0.568, 18.295, 0.372, 1.924, 1.162, 0.312, 0.17]], ["VGGT-Ω", "RIGOR", [0.462, 1.483, 0.358, 12.733, 0.372, 1.852, 0.725, 0.31, 0.151]], ["VGGT-Ω", "LoP3R", [0.207, 1.105, 0.196, 5.337, 0.19, 1.108, 0.698, 0.224, 0.135]], ["DA3", "VGGT-SLAM 2.0", [2.71, 3.768, 2.235, 170.644, 3.513, 20.485, 6.694, 2.012, 2.063]], ["DA3", "VGGT-Long", [1.012, 1.763, 0.703, 25.959, 0.951, 3.179, 2.244, 0.707, 0.314]], ["DA3", "RIGOR", [0.323, 1.384, 0.271, 17.658, 0.93, 1.911, 1.634, 0.767, 0.246]], ["DA3", "LoP3R", [0.146, 0.957, 0.145, 5.46, 0.341, 1.219, 0.574, 0.295, 0.133]]];
+  const DSETS = [['Hilti-Trimble-Oxford', 'Construction sites'], ['PanoCity', 'City blocks'], ['360Loc', 'Indoor and outdoor scenes'],
+    ['Holo360D', 'Indoor and outdoor, 16 sequences'], ['KITTI-360', 'Driving, 9 sequences'], ['NAVER LABS Indoor Localization', 'Six-camera rig, 7 sequences']];
+  const MORE = { 'π³': [[[1.199, 1.002, .148], [.429, .987, .130], [.186, .706, .076]],
+    [[78.379, 1.255, 5.417], [76.955, 1.233, 5.388], [46.600, .905, 4.769]],
+    [[26.490, 6.882, 3.835], [31.120, 5.999, 4.100], [14.805, 3.118, 1.810]]],
+    'VGGT-Ω': [[[1.047, .704, .127], [.504, .693, .098], [.172, .514, .059]], [[67.825, 1.199, 8.120], [63.007, 1.200, 7.381], [39.379, .748, 5.734]], [[4.526, 1.430, .646], [8.912, 1.434, 1.219], [4.059, .865, .565]]],
+    'DA3': [[[1.970, .780, .206], [.673, .815, .102], [.241, .497, .076]], [[165.587, 2.075, 12.130], [201.882, 3.145, 16.494], [84.833, 1.503, 6.843]], [[6.426, 2.545, 1.199], [11.394, 2.874, 1.673], [6.619, 1.167, 1.095]]] };
+  const UNIT = ['m', '°', 'm'], MN = ['ATE', 'RPE<sub>r</sub>', 'RPE<sub>t</sub>'], fmt = v => v.toFixed(3);
+  $('cards').innerHTML = DSETS.map((d, k) => `<div class="plate dcard reveal" style="--d:${k % 3 * 80}ms"><div class="dcard-h"><h3>${d[0]}</h3><span class="dsub"></span></div>`
+    + [0, 1, 2, 3].map(() => '<div class="brow"><span class="bn"></span><span class="bt"><i></i></span><span class="bv"></span></div>').join('') + '<p class="dgain"></p></div>').join('');
+  let bb = 'DA3', mt = 0;
+  function fill(card, sub, rows) {
+    const els = [...card.querySelectorAll('.brow')], note = card.querySelector('.dgain');
+    card.querySelector('.dsub').innerHTML = `${sub} · ${MN[mt]} (${UNIT[mt]})`;
+    els.forEach((row, i) => { row.hidden = !rows || i >= rows.length; row.classList.toggle('ours', !!rows && i === rows.length - 1); });
+    if (!rows) { note.textContent = 'Not evaluated with this backbone'; return; }
+    const vals = rows.map(r => r[1]), max = Math.max(...vals), ours = vals[vals.length - 1], base = vals.slice(0, -1), bi = base.indexOf(Math.min(...base));
+    rows.forEach((r, i) => { els[i].querySelector('.bn').textContent = r[0]; els[i].querySelector('i').style.width = (vals[i] / max * 100) + '%'; els[i].querySelector('.bv').textContent = fmt(vals[i]); });
+    const g = (1 - ours / vals[bi]) * 100;
+    note.textContent = g > 0 ? `${g.toFixed(0)} % lower than ${rows[bi][0]}, the best baseline` : `${rows[bi][0]} is ${(-g).toFixed(0)} % lower here`;
+  }
+  function drawCards() {
+    const main = MAIN.filter(r => r[0] === bb), names = ['VGGT-Long', 'RIGOR', 'LoP3R'];
+    [...$('cards').children].forEach((card, d) => {
+      if (d < 3) return fill(card, DSETS[d][1], main.map(r => [r[1], r[2][d * 3 + mt]]));
+      const e = MORE[bb][d - 3];
+      fill(card, DSETS[d][1], e && names.map((n, k) => e[k] && [n, e[k][mt]]).filter(Boolean));
+    });
+  }
+  group('[data-bb]', 'bb', v => { bb = v; drawCards(); }); group('[data-mt]', 'mt', v => { mt = +v; drawCards(); });
+  drawCards();
+  const LEN = [200, 300, 400, 500, 600, 700];
+  function chart(id, o) {
+    const W = 430, H = 250, L = 34, R = 98, T = 12, B = 36, el = $(id);
+    const x = i => L + i * (W - L - R) / 5, y = v => T + (1 - v / o.max) * (H - T - B);
+    let s = `<div class="chart-h"><b>${o.title}</b></div>`
+      + `<div class="legend">${o.series.slice().reverse().map(se => `<span style="--c:${se.c}">${se.n}</span>`).join('')}</div>`
+      + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.aria}">`;
+    o.ticks.forEach(t => s += `<line class="${t ? 'g' : 'ax'}" x1="${L}" x2="${W - R + 8}" y1="${y(t)}" y2="${y(t)}"/><text class="tk" x="${L - 8}" y="${y(t) + 4}" text-anchor="end">${t}</text>`);
+    LEN.forEach((n, i) => s += `<text class="tk" x="${x(i)}" y="${H - B + 17}" text-anchor="middle">${n}</text>`);
+    s += `<text class="xl" x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle">sequence length</text><line class="cross" y1="${T}" y2="${H - B}"/>`;
+    o.series.forEach(se => {
+      s += `<path class="ln" pathLength="1" stroke="${se.c}" d="${se.v.map((v, i) => (i ? 'L' : 'M') + x(i) + ' ' + y(v)).join(' ')}"/>`;
+      se.v.forEach((v, i) => s += se.sq ? `<rect x="${x(i) - 4}" y="${y(v) - 4}" width="8" height="8" rx="1.5" fill="${se.c}" stroke="#fff" stroke-width="2"${se.sq === 2 ? ` transform="rotate(45 ${x(i)} ${y(v)})"` : ''}/>` : `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${se.c}" stroke="#fff" stroke-width="2"/>`);
+      s += `<text class="end" x="${x(5) + 12}" y="${y(se.v[5]) + 4}">${se.n} <tspan>${se.v[5]}</tspan></text>`;
+    });
+    el.innerHTML = s + `<rect class="hit" x="${L - 20}" y="0" width="${W - L - R + 40}" height="${H - B}" fill="transparent"/>` + o.series.map((se, k) => `<g class="val" id="${id}-v${k}"><rect id="${id}-r${k}" height="13" rx="6.5"/><text id="${id}-t${k}" text-anchor="middle"></text></g>`).join('') + '</svg>';
+    const svg = el.querySelector('svg'), cross = el.querySelector('.cross'), vals = o.series.map((se, k) => $(`${id}-v${k}`));
+    const show = i => {
+      cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.style.opacity = 1;
+      let top = 1e9;
+      o.series.map((se, k) => [y(se.v[i]) - 15, k]).sort((a, b) => b[0] - a[0]).forEach(([cy, k]) => {
+        top = Math.min(cy, top - 14.5); const txt = String(o.series[k].v[i]), w = txt.length * 5.7 + 9, r = $(`${id}-r${k}`), t = $(`${id}-t${k}`);
+        r.setAttribute('x', x(i) - w / 2); r.setAttribute('y', top - 6.5); r.setAttribute('width', w);
+        t.setAttribute('x', x(i)); t.setAttribute('y', top + 3.3); t.textContent = txt; vals[k].style.opacity = 1; });
+    };
+    svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); show(Math.max(0, Math.min(5, Math.round(((e.clientX - r.left) / r.width * W - L) / ((W - L - R) / 5))))); });
+    svg.addEventListener('pointerleave', () => { cross.style.opacity = 0; vals.forEach(t => t.style.opacity = 0); });
+  }
+  const three = (long, rigor, ours) => [{ n: 'VGGT-Long', c: 'var(--base-line)', sq: 1, v: long }, { n: 'RIGOR', c: 'var(--base-line2)', sq: 2, v: rigor }, { n: 'LoP3R', c: 'var(--accent)', v: ours }];
+  chart('c-ate', { title: 'Trajectory error, ATE (m)', unit: 'm', max: 2.5, ticks: [0, .5, 1, 1.5, 2, 2.5], aria: 'ATE against sequence length: VGGT-Long rises from 0.36 m to 2.05 m, RIGOR from 0.20 m to 1.34 m, LoP3R from 0.15 m to 0.46 m.',
+    series: three([.36, .64, .61, .97, 1.4, 2.05], [.2, .29, .23, .55, .94, 1.34], [.15, .14, .2, .19, .21, .46]) });
+  chart('c-time', { title: 'Runtime (min)', unit: 'min', max: 40, ticks: [0, 10, 20, 30, 40], aria: 'Runtime against sequence length: VGGT-Long rises from 11.6 to 35.1 minutes, RIGOR from 3.7 to 11.2 minutes, LoP3R from 1.6 to 4.7 minutes.',
+    series: three([11.6, 16.8, 21, 25.2, 30.3, 35.1], [3.7, 5.1, 6.7, 8.5, 9.2, 11.2], [1.6, 2.5, 3.1, 3.6, 4.1, 4.7]) });
+  (() => {
+    const b = $('bib-copy'), pre = $('bib');
+    const select = () => { const r = document.createRange && document.createRange(); if (!r) return; r.selectNodeContents(pre); const g = getSelection(); g.removeAllRanges(); g.addRange(r); };
+    b.addEventListener('click', () => {
+      const done = t => { b.textContent = t; setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
+      try { navigator.clipboard.writeText(pre.textContent).then(() => done('Copied'), () => { select(); done('Press ⌘C / Ctrl+C'); }); }
+      catch (e) { select(); done('Press ⌘C / Ctrl+C'); }
+    });
+  })();
+  (() => {
+    const META = [{"label":"City street","n":329994,"sys":{"ours":{"file":"outdoor_019.txt","lo":[-1.0,-0.49916,-0.00454],"size":[2.0,0.99831,0.08486]}}},{"label":"Courtyard","n":329993,"sys":{"ours":{"file":"outdoor_004.txt","lo":[-1.0,-0.6905,-0.01239],"size":[2.0,1.38099,0.27622]}}},{"label":"Badminton hall","n":329994,"sys":{"ours":{"file":"indoor_008.txt","lo":[-1.0,-0.73088,-0.00837],"size":[2.0,1.46178,0.17909]}}},{"label":"Table tennis hall","n":329991,"sys":{"ours":{"file":"indoor_009.txt","lo":[-1.0,-0.2929,-0.03177],"size":[2.0,0.5858,0.23156]}}},{"label":"Lecture hall","n":329994,"sys":{"ours":{"file":"indoor_002.txt","lo":[-1.0,-0.8175,-0.01093],"size":[2.0,1.635,0.3291]}}}], cv = $('v3d'), msg = $('v3d-msg'), seg = $('v3d-seg');
+    const say = t => { msg.textContent = t; msg.hidden = !t; };
+    seg.innerHTML = META.map((s, i) => `<button type="button" id="v3d-s${i}" data-v3="${i}" aria-pressed="${i === 0}">${s.label}</button>`).join('');
+    const gl = cv.getContext('webgl', { antialias: true, alpha: false });
+    if (!gl) { say('This browser cannot draw the 3D view (WebGL is not available).'); return; }
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec3 p; attribute vec3 c; uniform mat4 m; uniform vec3 lo; uniform vec3 sz; uniform float ps; varying vec3 v;'
+      + 'void main() { vec4 q = m * vec4(lo + p * sz, 1.0); gl_Position = q; gl_PointSize = max(1.0, ps / q.w); v = c; }'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec3 v; void main() { gl_FragColor = vec4(v, 1.0); }'));
+    gl.linkProgram(pr); gl.useProgram(pr);
+    const A = { p: gl.getAttribLocation(pr, 'p'), c: gl.getAttribLocation(pr, 'c') }, U = {};
+    ['m', 'lo', 'sz', 'ps'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
+    gl.clearColor(1, 1, 1, 1);
+    const persp = (f, asp, n, fa) => [f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0];
+    const look = (e, t) => {
+      let z = [e[0] - t[0], e[1] - t[1], e[2] - t[2]]; const lz = Math.hypot(...z); z = z.map(n => n / lz);
+      let x = [-z[1], z[0], 0]; const lx = Math.hypot(...x); x = x.map(n => n / lx);
+      const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]], dot = a => -(a[0] * e[0] + a[1] * e[1] + a[2] * e[2]);
+      return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, dot(x), dot(y), dot(z), 1];
+    };
+    const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
+    const HOME = [.6, .62, 2.8], clampD = d => Math.max(.5, Math.min(7, d)), clouds = {};
+    let cur = 0, sk = 'ours', az = HOME[0], el = HOME[1], dist = HOME[2], auto = !still, seen = false, raf = 0;
+    const kick = () => { if (!raf && seen) raf = requestAnimationFrame(draw); };
+    function draw() {
+      raf = 0; const w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), sc = clouds[cur], cl = sc && sc.col && sc.sys[sk];
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      gl.viewport(0, 0, cv.width, cv.height); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (!cl) return;
+      const ce = Math.cos(el), tg = [0, 0, .12], eye = [dist * ce * Math.cos(az), dist * ce * Math.sin(az), dist * Math.sin(el) + tg[2]];
+      gl.uniformMatrix4fv(U.m, false, mul(persp(1 / Math.tan(.33), w / h, .05, 40), look(eye, tg)));
+      gl.enable(gl.DEPTH_TEST); gl.uniform1f(U.ps, cv.height * .011);
+      gl.uniform3fv(U.lo, cl.lo); gl.uniform3fv(U.sz, cl.size);
+      gl.bindBuffer(gl.ARRAY_BUFFER, cl.pos); gl.enableVertexAttribArray(A.p); gl.vertexAttribPointer(A.p, 3, gl.UNSIGNED_SHORT, true, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, sc.col); gl.enableVertexAttribArray(A.c); gl.vertexAttribPointer(A.c, 3, gl.UNSIGNED_BYTE, true, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, META[cur].n);
+      if (auto) { az += .0035; kick(); }
+    }
+    const mk = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return b; };
+    const get = f => fetch('static/pc/' + f).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(txt => { const bin = atob(txt.trim()), u8 = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k); return u8.buffer; });
+    const pending = {}, have = (i, k) => clouds[i] && clouds[i].col && clouds[i].sys[k];
+    const load = (i, k) => {
+      const key = i + k; if (pending[key]) return pending[key];
+      if (i === cur && k === sk) say('Loading the point cloud…');
+      return pending[key] = (k === 'ours' ? Promise.resolve() : load(i, 'ours')).then(() => get(META[i].sys[k].file)).then(buf => {
+        const n = META[i].n, m = META[i].sys[k], c = clouds[i] || (clouds[i] = { sys: {} });
+        if (k === 'ours') c.col = mk(new Uint8Array(buf, 6 * n, 3 * n));
+        c.sys[k] = { pos: mk(new Uint16Array(buf, 0, 3 * n)), lo: m.lo, size: m.size };
+        if (i === cur && k === sk && have(i, k)) say(''); kick();
+      }).catch(() => { delete pending[key]; if (i === cur && k === sk) say('The point cloud could not be loaded. Reload the page to try again.'); });
+    };
+    const refresh = () => {
+      [...seg.children].forEach((b, k) => b.setAttribute('aria-pressed', String(k === cur)));
+      $('v3d-cap').textContent = `${META[cur].label} · reconstructed by LoP3R`;
+      if (have(cur, sk)) say(''); if (seen) load(cur, sk); kick();
+    };
+    const show = i => { cur = i; [az, el, dist] = HOME; refresh(); };
+    [...seg.children].forEach((b, i) => b.addEventListener('click', () => show(i)));
+    const ptr = new Map(); let pd = 0;
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); auto = false; });
+    cv.addEventListener('pointermove', e => { const p = ptr.get(e.pointerId); if (!p) return;
+      if (ptr.size === 1) { az -= (e.clientX - p[0]) * .008; el = Math.max(.08, Math.min(1.5, el + (e.clientY - p[1]) * .006)); }
+      ptr.set(e.pointerId, [e.clientX, e.clientY]);
+      if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pd) dist = clampD(dist * pd / d); pd = d; }
+      kick(); });
+    const lift = e => { ptr.delete(e.pointerId); pd = 0; };
+    cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+    cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); auto = false; dist = clampD(dist * Math.exp(e.deltaY * .01)); kick(); }, { passive: false });
+    $('v3d-in').addEventListener('click', () => { auto = false; dist = clampD(dist * .8); kick(); });
+    $('v3d-out').addEventListener('click', () => { auto = false; dist = clampD(dist * 1.25); kick(); });
+    $('v3d-reset').addEventListener('click', () => { [az, el, dist] = HOME; auto = !still; kick(); });
+    window.addEventListener('resize', kick);
+    const enter = v => { seen = v; if (v) { load(cur, sk); kick(); } };
+    if ('IntersectionObserver' in window) new IntersectionObserver(es => enter(es[0].isIntersecting), { rootMargin: '300px' }).observe(cv); else enter(true);
+    show(0);
+  })();
+  watchReveal();
+})();
+</script>
+</body>
+</html>
